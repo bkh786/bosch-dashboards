@@ -70,6 +70,13 @@ class DevRequestHandler(http.server.SimpleHTTPRequestHandler):
                         "QC Tracker (xlsx)"
                     )
                     data = sync_datasets.parse_qc_dataset(stream)
+                elif dataset_type in ('pjp', 'heatmap', 'map'):
+                    stream = sync_datasets.fetch_url(
+                        sync_datasets.SHAREPOINT_PROGRAM_URL,
+                        sync_datasets.PROGRAM_LOCAL_FALLBACKS,
+                        "Program Report PJP (xlsb)"
+                    )
+                    data = sync_datasets.parse_pjp_dataset(stream)
                 else:
                     stream = sync_datasets.fetch_url(
                         sync_datasets.SHAREPOINT_PROGRAM_URL,
@@ -95,6 +102,8 @@ class DevRequestHandler(http.server.SimpleHTTPRequestHandler):
         # 3. Clean URLs matching vercel.json
         if self.path in ("/qc", "/qc/"):
             self.path = "/qc.html"
+        elif self.path in ("/heatmap", "/heatmap/"):
+            self.path = "/heatmap.html"
         elif self.path in ("/program", "/program/", "/"):
             self.path = "/index.html"
 

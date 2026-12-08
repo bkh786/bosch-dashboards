@@ -250,6 +250,180 @@ def parse_qc_dataset(wb_stream):
 
     return rows
 
+# ----------------- 2B. PJP HEATMAP DATA PARSING -----------------
+def _norm_str(v):
+    if v is None:
+        return ""
+    return " ".join(str(v).replace("\u00a0", " ").split()).strip()
+
+def _code_str(v):
+    if v is None or v == "":
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    s = str(v).strip()
+    if s.endswith(".0") and s[:-2].isdigit():
+        return s[:-2]
+    return s
+
+def _num_val(v):
+    if v is None or v == "":
+        return 0
+    try:
+        f = float(v)
+        return int(f) if f.is_integer() else round(f, 2)
+    except Exception:
+        return 0
+
+def _xl_date_str(v):
+    if v is None or v == "":
+        return ""
+    if isinstance(v, (int, float)) and 35000 <= v <= 65000:
+        d = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(v))
+        return d.strftime("%d-%m-%Y")
+    if isinstance(v, (datetime.datetime, datetime.date)):
+        return v.strftime("%d-%m-%Y")
+    return _norm_str(v)
+
+def _norm_sub_region(raw):
+    s = _norm_str(raw)
+    if s.lower() == "south2":
+        return "South 2"
+    if s.lower() == "south1":
+        return "South 1"
+    return s
+
+def _norm_coverage_status(raw):
+    s = _norm_str(raw)
+    low = s.lower()
+    if low == "covered":
+        return "Covered"
+    if low in ("visit pending", "pending"):
+        return "Visit Pending"
+    return s or "Visit Pending"
+
+def parse_pjp_dataset(wb_stream):
+    wb_stream.seek(0)
+    with open_workbook(wb_stream) as wb:
+        pjp_sheet = next((s for s in wb.sheets if s.strip().lower() == "pjp"), None)
+        if not pjp_sheet:
+            raise ValueError(f"Could not find 'PJP' sheet in workbook. Available sheets: {wb.sheets}")
+        print(f"Reading PJP sheet: {pjp_sheet}")
+        with wb.get_sheet(pjp_sheet) as s:
+            rows = list(s.rows())
+
+    if len(rows) < 2:
+        raise ValueError("PJP sheet does not contain enough rows.")
+
+    headers = [_norm_str(c.v) for c in rows[0]]
+    header_lower = [h.lower() for h in headers]
+
+    def find_col(*candidates):
+        for cand in candidates:
+            c_low = cand.lower()
+            if c_low in header_lower:
+                return header_lower.index(c_low)
+        return -1
+
+    idx_ch = find_col("channel name", "channel")
+    idx_sc = find_col("store code")
+    idx_csc = find_col("client store code")
+    idx_sn = find_col("store name")
+    idx_addr = find_col("store address")
+    idx_ct = find_col("city", "store city")
+    idx_cls = find_col("store classification", "classification")
+    idx_st = find_col("state", "store state")
+    idx_sr = find_col("sub region", "sub-region", "region")
+    idx_cat = find_col("category name", "category")
+    idx_sop = find_col("sop")
+    idx_vm = find_col("vm name")
+    idx_vb = find_col("vm base")
+    idx_aom = find_col("aom name", "aom")
+    idx_ps = find_col("planning status")
+    idx_cs = find_col("coverage status", "visit status")
+    idx_tv = find_col("total visit", "total visits")
+    idx_stgt = find_col("sop target")
+    idx_bt = find_col("bt/upc", "bf/upc")
+    idx_vd = find_col("visit dates", "visit date")
+    idx_pd1 = find_col("plan date 1")
+    idx_pd2 = find_col("plan date 2")
+    idx_lat = find_col("latitude", "lattitude")
+    idx_lng = find_col("longitude", "longtitude")
+
+    if idx_lat < 0 or idx_lng < 0:
+        raise ValueError(f"Could not find Latitude/Longitude columns in PJP sheet. Headers: {headers}")
+
+    def cell_at(vals, idx):
+        return vals[idx] if (0 <= idx < len(vals)) else None
+
+    plotted = []
+    total_stores = 0
+    skipped_coords = 0
+
+    for r in rows[1:]:
+        vals = [c.v for c in r]
+        if not any(v is not None and str(v).strip() != "" for v in vals):
+            continue
+
+        sn = _norm_str(cell_at(vals, idx_sn))
+        sc = _code_str(cell_at(vals, idx_sc))
+        csc = _code_str(cell_at(vals, idx_csc))
+        if not sn and not sc and not csc:
+            continue
+
+        total_stores += 1
+
+        raw_lat = cell_at(vals, idx_lat)
+        raw_lng = cell_at(vals, idx_lng)
+        try:
+            lat = float(raw_lat)
+            lng = float(raw_lng)
+            if (lat == 0 and lng == 0) or not (6.0 <= lat <= 38.0 and 68.0 <= lng <= 98.0):
+                skipped_coords += 1
+                continue
+        except (TypeError, ValueError):
+            skipped_coords += 1
+            continue
+
+        plotted.append({
+            "ch": _norm_str(cell_at(vals, idx_ch)),
+            "sc": sc,
+            "csc": csc,
+            "sn": sn,
+            "addr": _norm_str(cell_at(vals, idx_addr)),
+            "ct": _norm_str(cell_at(vals, idx_ct)),
+            "cls": _norm_str(cell_at(vals, idx_cls)),
+            "st": _norm_str(cell_at(vals, idx_st)),
+            "sr": _norm_sub_region(cell_at(vals, idx_sr)),
+            "cat": _norm_str(cell_at(vals, idx_cat)),
+            "sop": _num_val(cell_at(vals, idx_sop)),
+            "vm": _norm_str(cell_at(vals, idx_vm)),
+            "vb": _norm_str(cell_at(vals, idx_vb)),
+            "aom": _norm_str(cell_at(vals, idx_aom)),
+            "ps": _norm_str(cell_at(vals, idx_ps)),
+            "cs": _norm_coverage_status(cell_at(vals, idx_cs)),
+            "tv": _num_val(cell_at(vals, idx_tv)),
+            "stgt": _num_val(cell_at(vals, idx_stgt)),
+            "bt": _norm_str(cell_at(vals, idx_bt)),
+            "vd": _xl_date_str(cell_at(vals, idx_vd)),
+            "pd1": _xl_date_str(cell_at(vals, idx_pd1)),
+            "pd2": _xl_date_str(cell_at(vals, idx_pd2)),
+            "lat": round(lat, 6),
+            "lng": round(lng, 6),
+        })
+
+    return {
+        "meta": {
+            "preFiltered": True,
+            "sheetName": pjp_sheet,
+            "totalStores": total_stores,
+            "plottedStores": len(plotted),
+            "skippedCoords": skipped_coords,
+            "syncedAt": datetime.datetime.now().strftime("%d %b %Y, %I:%M %p"),
+        },
+        "rows": plotted,
+    }
+
 # ----------------- 3. HTML EMBEDDING -----------------
 def embed_into_html(data, html_file, json_file=None):
     compact_json = json.dumps(data, separators=(",", ":"))
@@ -306,7 +480,7 @@ def embed_into_html(data, html_file, json_file=None):
 def auto_push_to_github():
     print("\n--- Checking for GitHub updates ---")
     try:
-        files = ["index.html", "data.json", "qc.html", "data_qc.json"]
+        files = ["index.html", "data.json", "qc.html", "data_qc.json", "heatmap.html", "data_pjp.json"]
         subprocess.run(["git", "add"] + [f for f in files if os.path.exists(f)], check=True)
         res = subprocess.run(["git", "diff", "--staged", "--quiet"])
         if res.returncode != 0:
@@ -320,15 +494,23 @@ def auto_push_to_github():
         print("Note: Could not push to git automatically:", e)
 
 def main():
-    print("=== Bosch VM Dashboards: Dual Data Synchronizer ===")
+    print("=== Bosch VM Dashboards: Data Synchronizer ===")
 
-    # 1. Sync Program Performance Data
+    # 1. Sync Program Performance Data & PJP Outlet Heat Map Data
     try:
         stream_prog = fetch_url(SHAREPOINT_PROGRAM_URL, PROGRAM_LOCAL_FALLBACKS, "Program Report (xlsb)")
         if stream_prog:
             dataset_prog = parse_program_dataset(stream_prog)
             print(f"Successfully parsed Program Data: {dataset_prog['totalVMs']} VMs, {dataset_prog['totalAOMs']} AOMs")
             embed_into_html(dataset_prog, "index.html", "data.json")
+
+            try:
+                dataset_pjp = parse_pjp_dataset(stream_prog)
+                m = dataset_pjp["meta"]
+                print(f"Successfully parsed PJP Heatmap Data: {m['plottedStores']} plotted, {m['skippedCoords']} skipped (of {m['totalStores']} stores)")
+                embed_into_html(dataset_pjp, "heatmap.html", "data_pjp.json")
+            except Exception as e:
+                print("Error syncing PJP Heatmap Data:", e)
     except Exception as e:
         print("Error syncing Program Performance Data:", e)
 
