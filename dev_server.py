@@ -77,6 +77,13 @@ class DevRequestHandler(http.server.SimpleHTTPRequestHandler):
                         "Program Report PJP (xlsb)"
                     )
                     data = sync_datasets.parse_pjp_dataset(stream)
+                elif dataset_type in ('mvt', 'route', 'route_map', 'routemap'):
+                    stream = sync_datasets.fetch_url(
+                        sync_datasets.SHAREPOINT_PROGRAM_URL,
+                        sync_datasets.PROGRAM_LOCAL_FALLBACKS,
+                        "Program Report MVT (xlsb)"
+                    )
+                    data = sync_datasets.parse_mvt_dataset(stream)
                 else:
                     stream = sync_datasets.fetch_url(
                         sync_datasets.SHAREPOINT_PROGRAM_URL,
@@ -104,6 +111,8 @@ class DevRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.path = "/qc.html"
         elif self.path in ("/heatmap", "/heatmap/"):
             self.path = "/heatmap.html"
+        elif self.path in ("/route-map", "/route-map/", "/route_map", "/route_map/"):
+            self.path = "/route_map.html"
         elif self.path in ("/program", "/program/", "/"):
             self.path = "/index.html"
 

@@ -424,6 +424,332 @@ def parse_pjp_dataset(wb_stream):
         "rows": plotted,
     }
 
+
+# ----------------- 2C. MVT FIELD ROUTE MAP DATA PARSING -----------------
+def _parse_lat_lng_pair(raw_lat, raw_lng, raw_combined=None):
+    lat = None
+    lng = None
+    if raw_lat not in (None, "") and raw_lng not in (None, ""):
+        try:
+            lat = float(str(raw_lat).strip())
+            lng = float(str(raw_lng).strip())
+        except (TypeError, ValueError):
+            lat = lng = None
+    if (lat is None or lng is None) and raw_combined not in (None, ""):
+        s = str(raw_combined).strip()
+        import re
+        parts = [p for p in re.split(r"[\s,;]+", s) if p]
+        if len(parts) >= 2:
+            try:
+                lat = float(parts[0])
+                lng = float(parts[1])
+            except (TypeError, ValueError):
+                lat = lng = None
+    if lat is None or lng is None:
+        return None
+    if (lat == 0 and lng == 0) or not (6.0 <= lat <= 38.0 and 68.0 <= lng <= 98.0):
+        return None
+    return (round(lat, 6), round(lng, 6))
+
+
+def _parse_mvt_date(val):
+    """Return (iso_date 'YYYY-MM-DD', display_date 'DD MMM YYYY') or (None, None)."""
+    if val is None or val == "":
+        return (None, None)
+    if isinstance(val, (int, float)) and 35000 <= val <= 65000:
+        d = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(val))
+        return (d.strftime("%Y-%m-%d"), d.strftime("%d %b %Y"))
+    if isinstance(val, (datetime.datetime, datetime.date)):
+        return (val.strftime("%Y-%m-%d"), val.strftime("%d %b %Y"))
+    s = _norm_str(val)
+    if not s:
+        return (None, None)
+    # Strip time part if combined
+    date_part = s.split(",")[0].split(" ")[0].strip()
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d-%b-%Y", "%d-%b-%y", "%m/%d/%Y", "%d.%m.%Y"):
+        try:
+            d = datetime.datetime.strptime(date_part, fmt)
+            return (d.strftime("%Y-%m-%d"), d.strftime("%d %b %Y"))
+        except ValueError:
+            pass
+    return (None, None)
+
+
+def _parse_mvt_time(val):
+    """Return (seconds_of_day int, display_hm 'HH:MM AM', display_hms 'HH:MM:SS AM') or (None, '', '')."""
+    if val is None or val == "":
+        return (None, "", "")
+    if isinstance(val, (int, float)):
+        frac = float(val) % 1.0
+        if frac == 0 and float(val) >= 1:
+            return (None, "", "")
+        total_sec = int(round(frac * 86400)) % 86400
+        h, rem = divmod(total_sec, 3600)
+        m, sec = divmod(rem, 60)
+        t = datetime.time(h, m, sec)
+        return (total_sec, t.strftime("%I:%M %p"), t.strftime("%I:%M:%S %p"))
+    if isinstance(val, datetime.datetime):
+        total_sec = val.hour * 3600 + val.minute * 60 + val.second
+        return (total_sec, val.strftime("%I:%M %p"), val.strftime("%I:%M:%S %p"))
+    if isinstance(val, datetime.time):
+        total_sec = val.hour * 3600 + val.minute * 60 + val.second
+        return (total_sec, val.strftime("%I:%M %p"), val.strftime("%I:%M:%S %p"))
+
+    s = _norm_str(val)
+    if not s:
+        return (None, "", "")
+    import re
+    # Extract time token like "9:22:34 am" or "09:22 AM" or "14:35:10"
+    m = re.search(r"(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?", s, re.IGNORECASE)
+    if not m:
+        return (None, "", "")
+    h = int(m.group(1))
+    mi = int(m.group(2))
+    sec = int(m.group(3) or 0)
+    ampm = (m.group(4) or "").lower()
+    if ampm == "pm" and h < 12:
+        h += 12
+    elif ampm == "am" and h == 12:
+        h = 0
+    if not (0 <= h <= 23 and 0 <= mi <= 59 and 0 <= sec <= 59):
+        return (None, "", "")
+    total_sec = h * 3600 + mi * 60 + sec
+    t = datetime.time(h, mi, sec)
+    return (total_sec, t.strftime("%I:%M %p"), t.strftime("%I:%M:%S %p"))
+
+
+def _norm_visit_status(raw_vs, raw_ci_status=""):
+    s = _norm_str(raw_vs).lower()
+    ci = _norm_str(raw_ci_status).lower()
+    if s in ("productive", "done", "visited", "completed", "covered"):
+        return "Productive"
+    if s in ("unproductive", "not done", "skipped", "missed", "not visited", "closed"):
+        return "Unproductive"
+    if ci == "visited":
+        return "Productive"
+    if ci == "skipped":
+        return "Unproductive"
+    return _norm_str(raw_vs) or "Other"
+
+
+def parse_mvt_dataset(wb_stream):
+    wb_stream.seek(0)
+    with open_workbook(wb_stream) as wb:
+        mvt_sheet = next((s for s in wb.sheets if s.strip().lower() == "mvt"), None)
+        if not mvt_sheet:
+            raise ValueError(f"Could not find 'MVT' sheet in workbook. Available sheets: {wb.sheets}")
+        print(f"Reading MVT sheet: {mvt_sheet}")
+        with wb.get_sheet(mvt_sheet) as s:
+            mvt_rows = list(s.rows())
+
+        # Optional PJP lookup for coordinate enrichment and hierarchy (AOM, VM Base, Branch/Sub Region)
+        pjp_by_sc = {}
+        pjp_by_csc = {}
+        pjp_by_vm = {}
+        pjp_sheet = next((s for s in wb.sheets if s.strip().lower() == "pjp"), None)
+        if pjp_sheet:
+            with wb.get_sheet(pjp_sheet) as ps:
+                p_rows = list(ps.rows())
+            if len(p_rows) > 1:
+                ph = [_norm_str(c.v).lower() for c in p_rows[0]]
+                def pcol(*names):
+                    for n in names:
+                        if n.lower() in ph:
+                            return ph.index(n.lower())
+                    return -1
+                p_sc = pcol("store code")
+                p_csc = pcol("client store code")
+                p_lat = pcol("latitude", "lattitude")
+                p_lng = pcol("longitude", "longtitude")
+                p_aom = pcol("aom name", "aom")
+                p_vb = pcol("vm base")
+                p_vm = pcol("vm name")
+                p_sr = pcol("sub region", "sub-region", "branch")
+                p_addr = pcol("store address")
+                p_cat = pcol("category name", "category")
+                for pr in p_rows[1:]:
+                    pv = [c.v for c in pr]
+                    def pget(idx):
+                        return pv[idx] if (0 <= idx < len(pv)) else None
+                    coords = _parse_lat_lng_pair(pget(p_lat), pget(p_lng))
+                    info = {
+                        "lat": coords[0] if coords else None,
+                        "lng": coords[1] if coords else None,
+                        "aom": _norm_str(pget(p_aom)),
+                        "vb": _norm_str(pget(p_vb)),
+                        "br": _norm_sub_region(pget(p_sr)),
+                        "addr": _norm_str(pget(p_addr)),
+                        "cat": _norm_str(pget(p_cat)),
+                    }
+                    sc = _code_str(pget(p_sc))
+                    csc = _code_str(pget(p_csc))
+                    vm = _norm_str(pget(p_vm)).lower()
+                    if sc and sc not in pjp_by_sc:
+                        pjp_by_sc[sc] = info
+                    if csc and csc not in pjp_by_csc:
+                        pjp_by_csc[csc] = info
+                    if vm and vm not in pjp_by_vm:
+                        pjp_by_vm[vm] = info
+
+    if len(mvt_rows) < 2:
+        raise ValueError("MVT sheet does not contain enough rows.")
+
+    headers = [_norm_str(c.v) for c in mvt_rows[0]]
+    header_lower = [h.lower() for h in headers]
+
+    def find_col(*candidates):
+        for cand in candidates:
+            c_low = cand.lower()
+            if c_low in header_lower:
+                return header_lower.index(c_low)
+        for cand in candidates:
+            c_low = cand.lower()
+            for idx, h in enumerate(header_lower):
+                if c_low in h:
+                    return idx
+        return -1
+
+    idx_dt = find_col("visit date", "date")
+    idx_sn = find_col("store name")
+    idx_sc = find_col("store code")
+    idx_csc = find_col("client store code", "shop code")
+    idx_ct = find_col("store city", "city")
+    idx_st = find_col("store state", "state")
+    idx_zn = find_col("zone")
+    idx_br = find_col("branch", "sub region", "sub-region")
+    idx_ch = find_col("channel type", "channel")
+    idx_cat = find_col("store category", "store type", "category")
+    idx_subcat = find_col("store sub category", "sub category")
+    idx_un = find_col("user name", "visitor", "vm name")
+    idx_uc = find_col("user code", "visimax code")
+    idx_vb = find_col("vm base")
+    idx_aom = find_col("aom name", "aom")
+    idx_tmm = find_col("tmm mapping", "tmm")
+    idx_cis = find_col("check-in status", "checkin status")
+    idx_pl = find_col("planned / unplanned", "planned")
+    idx_rmk = find_col("no check-in remarks", "remarks")
+    idx_ci = find_col("visit check-in time", "check-in", "timestamp")
+    idx_co = find_col("check-out", "checkout")
+    idx_dur = find_col("duration (min)", "duration")
+    idx_vs = find_col("visit status")
+    idx_dc = find_col("display count")
+    idx_lat = find_col("latitude", "lattitude")
+    idx_lng = find_col("longitude", "longtitude")
+    idx_ll = find_col("lat long", "latitude/longitude", "lat/long", "lat_long", "coordinates")
+
+    def cell_at(vals, idx):
+        return vals[idx] if (0 <= idx < len(vals)) else None
+
+    visits = []
+    total_rows = 0
+    skipped_coords = 0
+    enriched_from_pjp = 0
+
+    for r in mvt_rows[1:]:
+        vals = [c.v for c in r]
+        if not any(v is not None and str(v).strip() != "" for v in vals):
+            continue
+
+        un = _norm_str(cell_at(vals, idx_un))
+        sn = _norm_str(cell_at(vals, idx_sn))
+        if not un or not sn:
+            continue
+
+        total_rows += 1
+        sc = _code_str(cell_at(vals, idx_sc))
+        csc = _code_str(cell_at(vals, idx_csc))
+
+        iso_dt, dt_label = _parse_mvt_date(cell_at(vals, idx_dt))
+        if not iso_dt:
+            # Try extracting date from check-in timestamp
+            iso_dt, dt_label = _parse_mvt_date(cell_at(vals, idx_ci))
+        if not iso_dt:
+            skipped_coords += 1
+            continue
+
+        # Coordinates: prefer MVT row coordinates, fallback to PJP lookup by Store Code / Client Store Code
+        coords = _parse_lat_lng_pair(
+            cell_at(vals, idx_lat),
+            cell_at(vals, idx_lng),
+            cell_at(vals, idx_ll),
+        )
+        pjp_info = pjp_by_sc.get(sc) or pjp_by_csc.get(csc) or {}
+        vm_info = pjp_by_vm.get(un.lower()) or {}
+
+        coord_src = "mvt"
+        if not coords and pjp_info.get("lat") is not None and pjp_info.get("lng") is not None:
+            coords = (pjp_info["lat"], pjp_info["lng"])
+            coord_src = "pjp"
+            enriched_from_pjp += 1
+
+        if not coords:
+            skipped_coords += 1
+            continue
+
+        ci_sec, ci_hm, ci_hms = _parse_mvt_time(cell_at(vals, idx_ci))
+        co_sec, co_hm, _ = _parse_mvt_time(cell_at(vals, idx_co))
+        dur = _num_val(cell_at(vals, idx_dur))
+        if not dur and ci_sec is not None and co_sec is not None and co_sec >= ci_sec:
+            dur = round((co_sec - ci_sec) / 60.0)
+
+        raw_vs = _norm_str(cell_at(vals, idx_vs))
+        raw_cis = _norm_str(cell_at(vals, idx_cis))
+        vs_norm = _norm_visit_status(raw_vs, raw_cis)
+
+        br = _norm_sub_region(cell_at(vals, idx_br)) or pjp_info.get("br") or vm_info.get("br") or ""
+        aom = _norm_str(cell_at(vals, idx_aom)) or pjp_info.get("aom") or vm_info.get("aom") or ""
+        vb = _norm_str(cell_at(vals, idx_vb)) or pjp_info.get("vb") or vm_info.get("vb") or ""
+        tmm = _norm_str(cell_at(vals, idx_tmm))
+
+        visits.append({
+            "dt": iso_dt,
+            "dtL": dt_label,
+            "un": un,
+            "uc": _code_str(cell_at(vals, idx_uc)),
+            "zn": _norm_str(cell_at(vals, idx_zn)),
+            "st": _norm_str(cell_at(vals, idx_st)),
+            "ct": _norm_str(cell_at(vals, idx_ct)),
+            "br": br,
+            "aom": aom,
+            "tmm": tmm,
+            "vb": vb,
+            "sc": sc,
+            "csc": csc,
+            "sn": sn,
+            "ch": _norm_str(cell_at(vals, idx_ch)),
+            "cat": _norm_str(cell_at(vals, idx_cat)) or pjp_info.get("cat") or "",
+            "scat": _norm_str(cell_at(vals, idx_subcat)),
+            "ciSec": ci_sec if ci_sec is not None else -1,
+            "ci": ci_hm,
+            "ciS": ci_hms,
+            "co": co_hm,
+            "dur": dur,
+            "vs": vs_norm,
+            "vsRaw": raw_vs,
+            "cis": raw_cis,
+            "pl": _norm_str(cell_at(vals, idx_pl)),
+            "rmk": _norm_str(cell_at(vals, idx_rmk)),
+            "dc": _num_val(cell_at(vals, idx_dc)) if idx_dc >= 0 else 0,
+            "lat": coords[0],
+            "lng": coords[1],
+            "csrc": coord_src,
+        })
+
+    # Sort globally by date desc, user asc, check-in time asc
+    visits.sort(key=lambda x: (x["dt"], x["un"].lower(), x["ciSec"] if x["ciSec"] >= 0 else 999999))
+
+    return {
+        "meta": {
+            "sheetName": mvt_sheet,
+            "totalRows": total_rows,
+            "plottedVisits": len(visits),
+            "skippedCoords": skipped_coords,
+            "enrichedFromPjp": enriched_from_pjp,
+            "syncedAt": datetime.datetime.now().strftime("%d %b %Y, %I:%M %p"),
+        },
+        "rows": visits,
+    }
+
 # ----------------- 3. HTML EMBEDDING -----------------
 def embed_into_html(data, html_file, json_file=None):
     compact_json = json.dumps(data, separators=(",", ":"))
@@ -480,7 +806,7 @@ def embed_into_html(data, html_file, json_file=None):
 def auto_push_to_github():
     print("\n--- Checking for GitHub updates ---")
     try:
-        files = ["index.html", "data.json", "qc.html", "data_qc.json", "heatmap.html", "data_pjp.json"]
+        files = ["index.html", "data.json", "qc.html", "data_qc.json", "heatmap.html", "data_pjp.json", "route_map.html", "data_mvt.json"]
         subprocess.run(["git", "add"] + [f for f in files if os.path.exists(f)], check=True)
         res = subprocess.run(["git", "diff", "--staged", "--quiet"])
         if res.returncode != 0:
@@ -511,6 +837,14 @@ def main():
                 embed_into_html(dataset_pjp, "heatmap.html", "data_pjp.json")
             except Exception as e:
                 print("Error syncing PJP Heatmap Data:", e)
+
+            try:
+                dataset_mvt = parse_mvt_dataset(stream_prog)
+                mm = dataset_mvt["meta"]
+                print(f"Successfully parsed MVT Route Map Data: {mm['plottedVisits']} plotted ({mm['enrichedFromPjp']} enriched via PJP), {mm['skippedCoords']} skipped (of {mm['totalRows']} visits)")
+                embed_into_html(dataset_mvt, "route_map.html", "data_mvt.json")
+            except Exception as e:
+                print("Error syncing MVT Route Map Data:", e)
     except Exception as e:
         print("Error syncing Program Performance Data:", e)
 

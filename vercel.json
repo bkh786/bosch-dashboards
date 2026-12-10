@@ -16,6 +16,10 @@
     { "source": "/qc/", "destination": "/qc.html" },
     { "source": "/heatmap", "destination": "/heatmap.html" },
     { "source": "/heatmap/", "destination": "/heatmap.html" },
+    { "source": "/route-map", "destination": "/route_map.html" },
+    { "source": "/route-map/", "destination": "/route_map.html" },
+    { "source": "/route_map", "destination": "/route_map.html" },
+    { "source": "/route_map/", "destination": "/route_map.html" },
     { "source": "/program", "destination": "/index.html" },
     { "source": "/program/", "destination": "/index.html" }
   ]

@@ -52,6 +52,15 @@ class handler(BaseHTTPRequestHandler):
                 if not stream:
                     raise Exception("Failed to fetch PJP dataset from SharePoint")
                 data = sync_datasets.parse_pjp_dataset(stream)
+            elif dataset_type in ('mvt', 'route', 'route_map', 'routemap'):
+                stream = sync_datasets.fetch_url(
+                    sync_datasets.SHAREPOINT_PROGRAM_URL,
+                    sync_datasets.PROGRAM_LOCAL_FALLBACKS,
+                    "Program Report MVT (xlsb)"
+                )
+                if not stream:
+                    raise Exception("Failed to fetch MVT dataset from SharePoint")
+                data = sync_datasets.parse_mvt_dataset(stream)
             else:
                 stream = sync_datasets.fetch_url(
                     sync_datasets.SHAREPOINT_PROGRAM_URL,
