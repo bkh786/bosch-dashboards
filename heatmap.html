@@ -277,6 +277,41 @@
       position: relative;
     }
 
+    /* FULL SCREEN MODE (keeps KPI tiles, Filters drawer, and Map Toolbar enabled) */
+    body.hm-fullscreen-mode .dashboard-nav-sidebar,
+    body.hm-fullscreen-mode .sticky-header-wrapper {
+      display: none !important;
+    }
+    body.hm-fullscreen-mode .app-container {
+      margin-left: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+    body.hm-fullscreen-mode .heatmap-shell {
+      height: 100vh;
+      padding: 8px 12px 10px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    body.hm-fullscreen-mode .hm-workspace {
+      flex: 1 1 auto;
+      min-height: 0 !important;
+    }
+    body.hm-fullscreen-mode .hm-map-stage {
+      flex: 1 1 auto;
+      height: 100%;
+      min-height: 0 !important;
+    }
+    body.hm-fullscreen-mode .hm-map-wrap {
+      flex: 1 1 auto;
+      min-height: 0 !important;
+      height: auto !important;
+    }
+    body.hm-fullscreen-mode #indiaMap {
+      height: 100% !important;
+      min-height: 0 !important;
+    }
+
     /* Right-side Filters drawer layering */
     .filters-sidebar-backdrop { z-index: 10049 !important; }
     .filters-sidebar { z-index: 10050 !important; }
@@ -1277,6 +1312,12 @@
               <button type="button" class="hm-action-btn primary" id="btnExportCSV" title="Export currently filtered outlets to CSV">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                 <span>Export CSV</span>
+              </button>
+
+              <button type="button" class="hm-action-btn" id="btnFullscreen" title="Maximize dashboard to full screen (keeps KPIs &amp; Filters enabled)">
+                <svg id="hmFsExpand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                <svg id="hmFsCompress" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" style="display:none;"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
+                <span id="hmFsText">Full Screen</span>
               </button>
             </div>
           </div>
@@ -2282,6 +2323,51 @@
 
         // Export CSV
         document.getElementById('btnExportCSV').addEventListener('click', () => this.exportCSV());
+
+        // Full Screen Toggle (keeps KPI tiles & Filters drawer enabled)
+        const syncHeatmapFullscreenUI = () => {
+          const isFs = Boolean(document.fullscreenElement) || document.body.classList.contains('hm-fullscreen-mode');
+          const ex = document.getElementById('hmFsExpand');
+          const co = document.getElementById('hmFsCompress');
+          const tx = document.getElementById('hmFsText');
+          if (ex) ex.style.display = isFs ? 'none' : '';
+          if (co) co.style.display = isFs ? '' : 'none';
+          if (tx) tx.textContent = isFs ? 'Exit Full Screen' : 'Full Screen';
+          setTimeout(() => {
+            if (MapEngine.map) MapEngine.map.invalidateSize();
+          }, 120);
+        };
+
+        document.getElementById('btnFullscreen').addEventListener('click', async () => {
+          const isFs = Boolean(document.fullscreenElement) || document.body.classList.contains('hm-fullscreen-mode');
+          if (isFs) {
+            document.body.classList.remove('hm-fullscreen-mode');
+            if (document.fullscreenElement && document.exitFullscreen) {
+              try { await document.exitFullscreen(); } catch (_) {}
+            }
+            syncHeatmapFullscreenUI();
+            return;
+          }
+          document.body.classList.add('hm-fullscreen-mode');
+          if (document.documentElement.requestFullscreen) {
+            try { await document.documentElement.requestFullscreen(); } catch (_) {}
+          }
+          syncHeatmapFullscreenUI();
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+          if (!document.fullscreenElement && document.body.classList.contains('hm-fullscreen-mode')) {
+            document.body.classList.remove('hm-fullscreen-mode');
+          }
+          syncHeatmapFullscreenUI();
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && document.body.classList.contains('hm-fullscreen-mode') && !document.fullscreenElement) {
+            document.body.classList.remove('hm-fullscreen-mode');
+            syncHeatmapFullscreenUI();
+          }
+        });
 
         // Manual Live Sync
         document.getElementById('liveStatusBadge').addEventListener('click', () => this.syncLive(false));

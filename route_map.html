@@ -508,21 +508,29 @@
       height: calc(100vh - 205px);
       min-height: 580px;
     }
-    .rm-workspace.is-fullscreen,
-    .rm-workspace:fullscreen {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh !important;
-      z-index: 99999;
-      background: var(--bg-body, #f1f5f9);
-      padding: 10px;
-      box-sizing: border-box;
-      grid-template-columns: minmax(0, 1fr) 300px;
+    body.rm-fullscreen-mode .dashboard-nav-sidebar,
+    body.rm-fullscreen-mode .sticky-header-wrapper {
+      display: none !important;
     }
-    body.dark-theme .rm-workspace.is-fullscreen,
-    body.dark-theme .rm-workspace:fullscreen {
-      background: #09111f;
+    body.rm-fullscreen-mode .app-container {
+      margin-left: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+    body.rm-fullscreen-mode .route-shell {
+      height: 100vh;
+      padding: 8px 12px 10px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    body.rm-fullscreen-mode .rm-workspace {
+      flex: 1 1 auto;
+      height: auto !important;
+      min-height: 0 !important;
+    }
+    body.rm-fullscreen-mode .rm-map-card,
+    body.rm-fullscreen-mode #routeMap {
+      min-height: 0 !important;
     }
     @media (max-width: 1080px) {
       .rm-workspace {
@@ -2042,52 +2050,40 @@
         document.getElementById('btnFitRoute').addEventListener('click', () => MapView.fitBounds());
         document.getElementById('btnExportCsv').addEventListener('click', () => this.exportDayCsv());
         document.getElementById('btnFullscreen').addEventListener('click', () => this.toggleFullscreen());
-        document.addEventListener('fullscreenchange', () => this.syncFullscreenUI());
+        document.addEventListener('fullscreenchange', () => {
+          if (!document.fullscreenElement && document.body.classList.contains('rm-fullscreen-mode')) {
+            document.body.classList.remove('rm-fullscreen-mode');
+          }
+          this.syncFullscreenUI();
+        });
         document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') {
-            const ws = document.getElementById('routeWorkspace');
-            if (ws && ws.classList.contains('is-fullscreen') && !document.fullscreenElement) {
-              ws.classList.remove('is-fullscreen');
-              this.syncFullscreenUI();
-            }
+          if (e.key === 'Escape' && document.body.classList.contains('rm-fullscreen-mode') && !document.fullscreenElement) {
+            document.body.classList.remove('rm-fullscreen-mode');
+            this.syncFullscreenUI();
           }
         });
       },
 
       async toggleFullscreen() {
-        const ws = document.getElementById('routeWorkspace');
-        if (!ws) return;
-        const isNativeFs = document.fullscreenElement === ws;
-        const isCssFs = ws.classList.contains('is-fullscreen');
-
-        if (isNativeFs) {
-          try { await document.exitFullscreen(); } catch (_) {}
-          ws.classList.remove('is-fullscreen');
-          this.syncFullscreenUI();
-          return;
-        }
-        if (isCssFs) {
-          ws.classList.remove('is-fullscreen');
-          this.syncFullscreenUI();
-          return;
-        }
-
-        if (ws.requestFullscreen) {
-          try {
-            await ws.requestFullscreen();
-            this.syncFullscreenUI();
-            return;
-          } catch (_) {
-            // Fall through to CSS fullscreen overlay
+        const isFs = Boolean(document.fullscreenElement) || document.body.classList.contains('rm-fullscreen-mode');
+        if (isFs) {
+          document.body.classList.remove('rm-fullscreen-mode');
+          if (document.fullscreenElement && document.exitFullscreen) {
+            try { await document.exitFullscreen(); } catch (_) {}
           }
+          this.syncFullscreenUI();
+          return;
         }
-        ws.classList.add('is-fullscreen');
+
+        document.body.classList.add('rm-fullscreen-mode');
+        if (document.documentElement.requestFullscreen) {
+          try { await document.documentElement.requestFullscreen(); } catch (_) {}
+        }
         this.syncFullscreenUI();
       },
 
       syncFullscreenUI() {
-        const ws = document.getElementById('routeWorkspace');
-        const isFs = Boolean(ws && (document.fullscreenElement === ws || ws.classList.contains('is-fullscreen')));
+        const isFs = Boolean(document.fullscreenElement) || document.body.classList.contains('rm-fullscreen-mode');
         const expandIcon = document.getElementById('fsIconExpand');
         const compressIcon = document.getElementById('fsIconCompress');
         const btnText = document.getElementById('fsBtnText');
