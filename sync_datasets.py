@@ -628,13 +628,15 @@ def parse_mvt_dataset(wb_stream):
     idx_cis = find_col("check-in status", "checkin status")
     idx_pl = find_col("planned / unplanned", "planned")
     idx_rmk = find_col("no check-in remarks", "remarks")
-    idx_ci = find_col("visit check-in time", "check-in", "timestamp")
-    idx_co = find_col("check-out", "checkout")
+    idx_ci = find_col("check-in time", "visit check-in time", "checkin time", "check-in", "timestamp")
+    idx_co = find_col("check-out time", "checkout time", "check-out", "checkout")
     idx_dur = find_col("duration (min)", "duration")
     idx_vs = find_col("visit status")
     idx_dc = find_col("display count")
-    idx_lat = find_col("latitude", "lattitude")
-    idx_lng = find_col("longitude", "longtitude")
+    idx_lat = find_col("check-in latitude", "latitude", "lattitude")
+    idx_lng = find_col("check-in longitude", "longitude", "longtitude")
+    idx_slat = find_col("store latitude")
+    idx_slng = find_col("store longitude")
     idx_ll = find_col("lat long", "latitude/longitude", "lat/long", "lat_long", "coordinates")
 
     def cell_at(vals, idx):
@@ -667,12 +669,20 @@ def parse_mvt_dataset(wb_stream):
             skipped_coords += 1
             continue
 
-        # Coordinates: prefer MVT row coordinates, fallback to PJP lookup by Store Code / Client Store Code
+        # Coordinates: prefer Check-in Latitude/Longitude, fallback to Store Latitude/Longitude, Lat Long, then PJP lookup
         coords = _parse_lat_lng_pair(
             cell_at(vals, idx_lat),
             cell_at(vals, idx_lng),
-            cell_at(vals, idx_ll),
+            None,
         )
+        if not coords and idx_slat >= 0 and idx_slng >= 0:
+            coords = _parse_lat_lng_pair(
+                cell_at(vals, idx_slat),
+                cell_at(vals, idx_slng),
+                None,
+            )
+        if not coords:
+            coords = _parse_lat_lng_pair(None, None, cell_at(vals, idx_ll))
         pjp_info = pjp_by_sc.get(sc) or pjp_by_csc.get(csc) or {}
         vm_info = pjp_by_vm.get(un.lower()) or {}
 

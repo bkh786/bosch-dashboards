@@ -8,7 +8,7 @@
   <meta name="description" content="Interactive India Outlet Heat Map, Location PIN clusters, VM Base flags, and VM-to-Outlet connectivity for Bosch Visual Merchandising PJP.">
 
   <!-- External Design System & Fonts -->
-  <link rel="stylesheet" href="style.css?v=2.4">
+  <link rel="stylesheet" href="style.css?v=3.0">
 
   <!-- Leaflet & Plugins -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
@@ -179,69 +179,85 @@
     }
 
     .hm-kpi-card {
-      background: var(--bg-card, #ffffff);
-      border: 1px solid var(--border-color, rgba(15, 23, 42, 0.08));
-      border-radius: 12px;
+      background: var(--surface-solid, #ffffff);
+      border: 1px solid var(--surface-border, #e2e8f0);
+      border-radius: 14px;
       overflow: hidden;
-      box-shadow: var(--shadow-sm, 0 2px 8px rgba(15, 23, 42, 0.06));
+      box-shadow: var(--shadow-sm, 0 2px 10px rgba(15, 23, 42, 0.045));
       display: flex;
       flex-direction: column;
       position: relative;
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
     .hm-kpi-card:hover {
       transform: translateY(-2px);
-      box-shadow: var(--shadow-md, 0 8px 20px rgba(15, 23, 42, 0.1));
+      box-shadow: var(--shadow-md, 0 6px 20px rgba(29, 78, 216, 0.08));
+      border-color: rgba(37, 99, 235, 0.35);
     }
-    .hm-kpi-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3.5px;
-      background: var(--hm-accent, linear-gradient(90deg, #005691, #008ecf));
-      z-index: 2;
+    .hm-kpi-card::before { display: none; }
+
+    /* First KPI Card = Standout Royal Blue Hero Card */
+    .hm-kpi-card.accent-total {
+      background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+      border-color: #1d4ed8;
+      color: #ffffff;
+      box-shadow: 0 8px 22px rgba(29, 78, 216, 0.25);
     }
-    .hm-kpi-card.accent-total { --hm-accent: linear-gradient(90deg, #005691, #008ecf); }
-    .hm-kpi-card.accent-covered { --hm-accent: linear-gradient(90deg, #10b981, #059669); }
-    .hm-kpi-card.accent-pending { --hm-accent: linear-gradient(90deg, #3b82f6, #64748b); }
-    .hm-kpi-card.accent-visits { --hm-accent: linear-gradient(90deg, #e21a22, #f59e0b); }
-    .hm-kpi-card.accent-team { --hm-accent: linear-gradient(90deg, #8b5cf6, #6366f1); }
+    .hm-kpi-card.accent-total .hm-kpi-title,
+    .hm-kpi-card.accent-total .hm-kpi-val,
+    .hm-kpi-card.accent-total .hm-kpi-sub,
+    .hm-kpi-card.accent-total .hm-kpi-sub b {
+      color: #ffffff;
+    }
+    .hm-kpi-card.accent-total .hm-kpi-badge {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.32);
+    }
 
     .hm-kpi-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 8px 12px 7px;
-      background: linear-gradient(135deg, #0b1e36 0%, #15294a 100%);
-      color: #f8fafc;
+      padding: 9px 13px 4px;
+      background: transparent;
+      color: var(--ink, #0f172a);
     }
     body.dark-theme .hm-kpi-head {
-      background: linear-gradient(135deg, #08111e 0%, #101c2e 100%);
+      background: transparent;
+      color: #f8fafc;
     }
     .hm-kpi-title {
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.03em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      color: var(--ink-soft, #334155);
     }
+    body.dark-theme .hm-kpi-title { color: #cbd5e1; }
     .hm-kpi-badge {
       font-size: 10px;
       font-weight: 700;
       font-family: var(--font-mono);
       padding: 2px 7px;
-      border-radius: 5px;
+      border-radius: 6px;
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .badge-total { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
-    .badge-covered { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
-    .badge-pending { background: rgba(96, 165, 250, 0.22); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.4); }
-    .badge-visits { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); }
-    .badge-team { background: rgba(167, 139, 250, 0.22); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.4); }
+    .badge-total { background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+    .badge-covered { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .badge-pending { background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+    .badge-visits { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .badge-team { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+    body.dark-theme .badge-total { background: rgba(59, 130, 246, 0.22); color: #93c5fd; border-color: rgba(59, 130, 246, 0.4); }
+    body.dark-theme .badge-covered { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+    body.dark-theme .badge-pending { background: rgba(96, 165, 250, 0.22); color: #bfdbfe; border-color: rgba(96, 165, 250, 0.4); }
+    body.dark-theme .badge-visits { background: rgba(245, 158, 11, 0.22); color: #fde68a; border-color: rgba(245, 158, 11, 0.4); }
+    body.dark-theme .badge-team { background: rgba(167, 139, 250, 0.22); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.4); }
 
     .hm-kpi-body {
       padding: 10px 12px 11px;
