@@ -200,14 +200,20 @@ body {
   flex-shrink: 0;
 }
 .sidebar-logo-icon {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 24px;
   object-fit: contain;
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: #ffffff;
-  padding: 2px;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+  padding: 3px 4px;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+  transition: width 0.22s ease, height 0.22s ease;
+}
+.dashboard-nav-sidebar:hover .sidebar-logo-icon {
+  width: auto;
+  height: 28px;
+  padding: 4px 8px;
 }
 .sidebar-brand-title {
   font-size: 15px;
@@ -538,11 +544,12 @@ body {
 .brand-logo-img {
   height: 38px;
   width: auto;
-  border-radius: 4px;
+  border-radius: 20px;
   display: block;
   object-fit: contain;
   background: #ffffff;
-  padding: 2px 6px;
+  padding: 5px 14px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
 }
 
 .brand-text {

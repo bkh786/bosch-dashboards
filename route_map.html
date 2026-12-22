@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Field User Daily Route Map</title>
-  <link rel="icon" href="Bosch Logo.jpg" type="image/jpeg">
+  <link rel="icon" href="Bosch Logo.jpg?v=2" type="image/jpeg">
   <meta name="description" content="Interactive Field User Daily Route Map with OSRM road-snapped directions, numbered sequential outlet pins, and chronological visit timeline from live SharePoint MVT data.">
 
   <!-- Existing Bosch Dashboard Design System -->
-  <link rel="stylesheet" href="style.css?v=3.0">
+  <link rel="stylesheet" href="style.css?v=3.1">
 
   <!-- Leaflet & PolylineDecorator (100% Free, Zero-API-Key) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
@@ -35,9 +35,11 @@
       flex-shrink: 1;
     }
     .main-header .brand-logo-img {
-      height: 28px !important;
+      height: 36px !important;
       width: auto;
       flex-shrink: 0;
+      padding: 5px 13px !important;
+      border-radius: 18px !important;
     }
     .main-header .brand-title {
       font-size: 15.5px !important;
@@ -1159,7 +1161,7 @@
   <!-- LEFT COLLAPSIBLE PAGE NAVIGATION -->
   <aside class="dashboard-nav-sidebar" id="dashboardNavSidebar" aria-label="Page Navigation">
     <div class="sidebar-brand" title="Bosch">
-      <img src="Bosch Logo.jpg" alt="Bosch" class="sidebar-logo-icon" />
+      <img src="Bosch Logo.jpg?v=2" alt="Bosch" class="sidebar-logo-icon" />
       <span class="sidebar-brand-title">Bosch</span>
     </div>
     <div class="sidebar-menu">
@@ -1192,7 +1194,7 @@
     <header class="sticky-header-wrapper">
       <div class="main-header">
         <div class="brand-section">
-          <img src="Bosch Logo.jpg" alt="Bosch Logo" class="brand-logo-img" id="boschLogo">
+          <img src="Bosch Logo.jpg?v=2" alt="Bosch Logo" class="brand-logo-img" id="boschLogo">
           <div class="brand-text">
             <div class="brand-title">Field User Daily Route Map</div>
           </div>
